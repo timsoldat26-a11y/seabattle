@@ -1,0 +1,518 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Морской бой</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;500;700&display=swap">
+<style>
+/* Layout: one column, a navigator's plotting table — big board to act on, small board to watch */
+:root{
+  --sea:#08192A; --sea-2:#0E2539; --sea-3:#13304A; --grid:#1D4560; --line:#2F6684;
+  --ink:#E4EDF2; --muted:#86A3B5;
+  --brass:#E8B847; --brass-ink:#1E1503;
+  --hit:#FF5B3D; --sunk:#7A2416; --sunk-ink:#FFB7A6;
+  --ship:#5E7F94; --ship-2:#A3BDCB; --miss:#6C93A8;
+  --display:"Russo One","Arial Black",Impact,system-ui,sans-serif;
+  --body:"Rubik",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{
+  background:radial-gradient(120% 80% at 50% 0%,#0F2B44 0%,var(--sea) 60%) fixed,var(--sea);
+  color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.4;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;overflow-x:hidden;
+}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,.cell:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.screen{max-width:520px;margin:0 auto;padding-block:18px 28px;display:flex;flex-direction:column;align-items:center;gap:14px}
+
+/* ---------- menu ---------- */
+.logo{font-family:var(--display);font-size:clamp(34px,11vw,52px);line-height:.95;text-align:center;letter-spacing:.02em;margin-top:6px;text-wrap:balance}
+.logo span{color:var(--brass)}
+.tag{color:var(--muted);text-align:center;margin-top:-4px}
+.hero-grid{width:min(100%,300px);aspect-ratio:2.4/1;display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(5,1fr);border:1px solid var(--grid);border-radius:6px;overflow:hidden;background:var(--sea-2)}
+.hero-grid i{border-right:1px solid var(--grid);border-bottom:1px solid var(--grid);position:relative}
+.hero-grid i.s::before{content:"";position:absolute;inset:18% 0;background:linear-gradient(var(--ship-2),var(--ship))}
+.hero-grid i.s.a::before{left:18%;border-radius:3px 0 0 3px}.hero-grid i.s.z::before{right:18%;border-radius:0 3px 3px 0}
+.hero-grid i.h::after{content:"";position:absolute;inset:20%;background:linear-gradient(45deg,transparent 42%,var(--hit) 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,var(--hit) 42% 58%,transparent 58%)}
+.hero-grid i.m::after{content:"";position:absolute;inset:40%;border-radius:50%;background:var(--miss)}
+.card{width:100%;background:var(--sea-2);border:1px solid var(--grid);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card h2{font-family:var(--display);font-weight:400;font-size:19px;letter-spacing:.02em}
+.card p{color:var(--muted);font-size:14px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--sea);border:1px solid var(--grid);border-radius:10px;padding:3px;gap:3px}
+.seg button{padding:9px 4px;border-radius:7px;color:var(--muted);font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--sea-3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 18px;border-radius:11px;font-weight:700;font-size:16px;background:var(--sea-3);box-shadow:inset 0 0 0 1px var(--line);transition:transform .08s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--brass);color:var(--brass-ink);box-shadow:none}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.wide{width:100%}
+.rules{font-size:13px;color:var(--muted);text-align:center;max-width:40ch}
+.stats{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* ---------- boards ---------- */
+.bw{display:flex;flex-direction:column;align-items:center;gap:6px;transition:opacity .25s}
+.bw.big{--w:min(calc(100vw - 32px),430px,56vh)}
+.bw.small{--w:min(calc((100vw - 32px)*.56),240px,30vh);opacity:.92}
+.bw-label{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.board{width:var(--w);height:var(--w);max-width:100%;display:grid;grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(11,1fr);font-size:calc(var(--w)/27);transition:width .3s,height .3s}
+.lbl{display:grid;place-items:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.cell{position:relative;background:var(--sea-2);border-right:1px solid var(--grid);border-bottom:1px solid var(--grid)}
+.cell.c0{border-left:1px solid var(--line)}.cell.r0{border-top:1px solid var(--line)}
+.cell.c9{border-right-color:var(--line)}.cell.r9{border-bottom-color:var(--line)}
+.board.shoot .cell.open{cursor:crosshair}
+@media (hover:hover){.board.shoot .cell.open:hover{background:var(--sea-3);box-shadow:inset 0 0 0 2px var(--brass)}}
+.cell.ship::before{content:"";position:absolute;top:var(--t,15%);bottom:var(--b,15%);left:var(--l,15%);right:var(--r,15%);background:linear-gradient(160deg,var(--ship-2),var(--ship));border-radius:var(--rad,4px)}
+.cell.sunk{background:#1A1B26}
+.cell.sunk::before{background:var(--sunk)!important}
+.cell.hit::after,.cell.sunk::after{content:"";position:absolute;inset:20%;background:linear-gradient(45deg,transparent 41%,var(--c,var(--hit)) 41% 59%,transparent 59%),linear-gradient(-45deg,transparent 41%,var(--c,var(--hit)) 41% 59%,transparent 59%)}
+.cell.sunk::after{--c:var(--sunk-ink)}
+.cell.miss::after{content:"";position:absolute;inset:39%;border-radius:50%;background:var(--miss)}
+.cell.auto::after{content:"";position:absolute;inset:44%;border-radius:50%;background:var(--grid)}
+.cell.prev-ok{background:#1E4A3A}.cell.prev-bad{background:#4A1E22}
+.cell.last{animation:ping .6s ease-out}
+.cell.last::after{filter:drop-shadow(0 0 4px var(--hit))}
+.cell.ghost::before{opacity:.45}
+@keyframes ping{0%{box-shadow:inset 0 0 0 calc(var(--w)/22) rgba(232,184,71,.9)}100%{box-shadow:inset 0 0 0 0 rgba(232,184,71,0)}}
+
+/* ---------- placement ---------- */
+.ph{font-family:var(--display);font-size:22px;text-align:center}
+.sub{color:var(--muted);text-align:center;font-size:14px;margin-top:-8px}
+.queue{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;min-height:22px}
+.pip{display:flex;gap:2px}
+.pip i{width:14px;height:14px;border-radius:3px;background:linear-gradient(160deg,var(--ship-2),var(--ship))}
+.pip.next i{background:var(--brass)}
+.pip.gone i{background:var(--sunk)}
+#enemyFleet{gap:6px 8px}#enemyFleet .pip i{width:10px;height:10px;border-radius:2px}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%}
+.row .btn{flex:1 1 120px}
+
+/* ---------- battle ---------- */
+.banner{font-family:var(--display);font-size:20px;text-align:center;min-height:28px}
+.banner.enemy{color:var(--muted)}
+.msg{min-height:22px;font-weight:500;text-align:center;font-variant-numeric:tabular-nums}
+.msg.hit{color:var(--hit)}.msg.sunk{color:var(--brass)}.msg.miss{color:var(--muted)}
+.topbar{width:100%;display:flex;justify-content:space-between;align-items:center}
+.icon-btn{padding:8px 10px;border-radius:9px;color:var(--muted);font-size:14px;box-shadow:inset 0 0 0 1px var(--grid)}
+
+/* ---------- overlays ---------- */
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(5,14,24,.96);display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px))}
+.overlay .box{max-width:360px;width:100%;display:flex;flex-direction:column;gap:16px;align-items:center;text-align:center}
+.overlay .big{font-family:var(--display);font-size:30px;line-height:1.1}
+.overlay p{color:var(--muted)}
+.overlay .anchor{width:64px;height:64px;color:var(--brass)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--sea-3);box-shadow:inset 0 0 0 1px var(--line);padding:10px 16px;border-radius:10px;z-index:30;font-size:14px;transition:opacity .2s;pointer-events:none}
+.result{font-family:var(--display);font-size:clamp(34px,10vw,46px);text-align:center;line-height:1}
+.result.win{color:var(--brass)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.kv div{background:var(--sea-2);border:1px solid var(--grid);border-radius:10px;padding:10px;text-align:center}
+.kv b{display:block;font-family:var(--display);font-weight:400;font-size:22px;font-variant-numeric:tabular-nums}
+.kv span{font-size:12px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<!-- ============ MENU ============ -->
+<section id="menu" class="screen">
+  <div class="logo">МОРСКОЙ<br><span>БОЙ</span></div>
+  <div class="hero-grid" id="heroGrid" aria-hidden="true"></div>
+  <div class="card">
+    <h2>Против компьютера</h2>
+    <div class="seg" id="levelSeg" role="group" aria-label="Сложность">
+      <button data-level="easy" aria-pressed="false">Лёгкий</button>
+      <button data-level="medium" aria-pressed="true">Средний</button>
+      <button data-level="hard" aria-pressed="false">Сложный</button>
+    </div>
+    <button class="btn primary wide" id="playAi">Играть с ИИ</button>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div class="card">
+    <h2>С другом</h2>
+    <p>На одном телефоне. Передавайте его друг другу после каждого промаха.</p>
+    <button class="btn wide" id="playFriend">Играть вдвоём</button>
+  </div>
+  <p class="rules">Флот: 1 линкор (4), 2 крейсера (3), 3 эсминца (2), 4 катера (1). Корабли не касаются даже углами. Попал — стреляешь ещё раз.</p>
+</section>
+
+<!-- ============ PLACEMENT ============ -->
+<section id="place" class="screen" hidden>
+  <div class="topbar"><button class="icon-btn" id="placeBack">← Меню</button><span></span></div>
+  <div class="ph" id="placeTitle">Расставьте корабли</div>
+  <div class="sub" id="placeSub">Нажмите на клетку, чтобы поставить корабль. Нажмите на корабль, чтобы убрать.</div>
+  <div class="queue" id="queue"></div>
+  <div class="bw big"><div class="board" id="placeBoard"></div></div>
+  <div class="row">
+    <button class="btn" id="rotate">↻ Горизонтально</button>
+    <button class="btn" id="randomize">Случайно</button>
+    <button class="btn" id="clear">Очистить</button>
+  </div>
+  <button class="btn primary wide" id="placeDone" disabled>В бой</button>
+</section>
+
+<!-- ============ BATTLE ============ -->
+<section id="battle" class="screen" hidden>
+  <div class="topbar"><button class="icon-btn" id="battleBack">← Меню</button><span class="stats" id="shotCount"></span></div>
+  <div class="banner" id="banner"></div>
+  <div class="bw big" id="enemyWrap">
+    <div class="bw-label" id="enemyLabel">Поле противника</div>
+    <div class="board shoot" id="enemyBoard"></div>
+    <div class="queue" id="enemyFleet"></div>
+  </div>
+  <div class="msg" id="msg"></div>
+  <div class="bw small" id="ownWrap">
+    <div class="bw-label" id="ownLabel">Ваш флот</div>
+    <div class="board" id="ownBoard"></div>
+  </div>
+</section>
+
+<!-- ============ GAME OVER ============ -->
+<section id="over" class="screen" hidden>
+  <div class="result" id="resultTitle">Победа!</div>
+  <div class="sub" id="resultSub"></div>
+  <div class="kv" id="resultStats"></div>
+  <div class="bw small"><div class="bw-label" id="revealLabel">Флот противника</div><div class="board" id="revealBoard"></div></div>
+  <div class="row">
+    <button class="btn primary" id="again">Ещё раз</button>
+    <button class="btn" id="toMenu">В меню</button>
+  </div>
+</section>
+
+<!-- ============ OVERLAYS ============ -->
+<div class="overlay" id="handoff" hidden>
+  <div class="box">
+    <svg class="anchor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M12 7.2V21M8 11h8M4.5 14.5c0 3.6 3.4 6.5 7.5 6.5s7.5-2.9 7.5-6.5"/><path d="M4.5 14.5l-1.5 1.5M4.5 14.5l1.8 1.2M19.5 14.5l1.5 1.5M19.5 14.5l-1.8 1.2"/></svg>
+    <div class="big" id="handoffTitle">Передайте телефон</div>
+    <p id="handoffText">Игрок 2, ваш ход. Отвернитесь, Игрок 1.</p>
+    <button class="btn primary wide" id="handoffGo">Я готов</button>
+  </div>
+</div>
+<div class="overlay" id="confirm" hidden>
+  <div class="box">
+    <div class="big">Выйти в меню?</div>
+    <p>Текущая партия будет потеряна.</p>
+    <div class="row"><button class="btn primary" id="confirmYes">Выйти</button><button class="btn" id="confirmNo">Остаться</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+const N=10, FLEET=[4,3,3,2,2,2,1,1,1,1], LET='АБВГДЕЖЗИК';
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const rnd=a=>a[Math.random()*a.length|0];
+const coord=i=>LET[i%N]+(((i/N)|0)+1);
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+/* ---------- board model ---------- */
+// shots: 0 none, 1 miss, 2 hit, 3 sunk, 4 auto-miss (around a sunk ship)
+function newBoard(){return{shipAt:new Array(100).fill(-1),shots:new Array(100).fill(0),ships:[]}}
+const inB=(r,c)=>r>=0&&r<N&&c>=0&&c<N;
+const NB=[];for(let i=0;i<100;i++){const r=i/N|0,c=i%N,o=[];for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if((dr||dc)&&inB(r+dr,c+dc))o.push((r+dr)*N+c+dc)}NB.push(o)}
+function shipCells(r,c,len,h){const o=[];for(let k=0;k<len;k++){const rr=r+(h?0:k),cc=c+(h?k:0);if(!inB(rr,cc))return null;o.push(rr*N+cc)}return o}
+function canPlace(b,cells){return !!cells&&cells.every(i=>b.shipAt[i]<0&&NB[i].every(j=>b.shipAt[j]<0))}
+function reindex(b){b.shipAt.fill(-1);b.ships.forEach((s,id)=>s.cells.forEach(i=>b.shipAt[i]=id))}
+function addShip(b,cells){b.ships.push({cells,len:cells.length,hits:0});reindex(b)}
+function removeShip(b,id){const s=b.ships.splice(id,1)[0];reindex(b);return s}
+function randomFleet(b){
+  for(let attempt=0;attempt<200;attempt++){
+    b.ships=[];reindex(b);let ok=true;
+    for(const len of FLEET){
+      let placed=false;
+      for(let t=0;t<400&&!placed;t++){const h=Math.random()<.5,cells=shipCells(Math.random()*N|0,Math.random()*N|0,len,h);if(canPlace(b,cells)){addShip(b,cells);placed=true}}
+      if(!placed){ok=false;break}
+    }
+    if(ok)return b;
+  }
+  return b;
+}
+function fire(b,i){
+  if(b.shots[i])return null;
+  const id=b.shipAt[i];
+  if(id<0){b.shots[i]=1;return{res:'miss'}}
+  const s=b.ships[id];s.hits++;b.shots[i]=2;
+  if(s.hits===s.len){s.cells.forEach(c=>b.shots[c]=3);s.cells.forEach(c=>NB[c].forEach(j=>{if(!b.shots[j])b.shots[j]=4}));return{res:'sunk',ship:s}}
+  return{res:'hit'};
+}
+const allSunk=b=>b.ships.length>0&&b.ships.every(s=>s.hits===s.len);
+
+/* ---------- AI ---------- */
+// Counts every way the remaining ships could still lie on the board.
+function density(b){
+  const sh=b.shots,w=new Array(100).fill(0);
+  const rem=b.ships.filter(s=>s.hits<s.len).map(s=>s.len);
+  const target=sh.some(v=>v===2);
+  for(const len of rem)for(let r=0;r<N;r++)for(let c=0;c<N;c++)for(const h of [true,false]){
+    if(len===1&&!h)continue;
+    const cells=shipCells(r,c,len,h);if(!cells)continue;
+    let ok=true,hc=0;
+    for(const i of cells){const v=sh[i];if(v===1||v===3||v===4){ok=false;break}if(v===2)hc++}
+    if(!ok)continue;
+    if(target){
+      if(!hc)continue;
+      const set=new Set(cells);
+      outer:for(const i of cells)for(const j of NB[i])if(sh[j]===2&&!set.has(j)){ok=false;break outer}
+      if(!ok)continue;
+    }
+    const wt=target?Math.pow(25,hc):1;
+    for(const i of cells)if(!sh[i])w[i]+=wt;
+  }
+  return w;
+}
+// Hunt mode for the hard level: drop the whole remaining fleet at random many times
+// (only on cells not yet ruled out) and aim where ships land most often.
+function sampleHunt(b){
+  const sh=b.shots,rem=b.ships.filter(s=>s.hits<s.len).map(s=>s.len).sort((x,y)=>y-x);
+  const w=new Array(100).fill(0),occ=new Int8Array(100);
+  const blocked=i=>sh[i]!==0;
+  let good=0;
+  for(let t=0;t<1500&&good<250;t++){
+    occ.fill(0);let ok=true;
+    for(const len of rem){
+      let placed=false;
+      for(let k=0;k<60&&!placed;k++){
+        const h=Math.random()<.5,cells=shipCells(Math.random()*N|0,Math.random()*N|0,len,h);
+        if(!cells||cells.some(i=>blocked(i)||occ[i]||NB[i].some(j=>occ[j])))continue;
+        cells.forEach(i=>occ[i]=1);placed=true;
+      }
+      if(!placed){ok=false;break}
+    }
+    if(!ok)continue;good++;
+    for(let i=0;i<100;i++)if(occ[i])w[i]++;
+  }
+  return good?w:density(b);
+}
+function bestOf(w,slack){let m=0;for(const v of w)if(v>m)m=v;if(!m)return -1;const c=[];w.forEach((v,i)=>{if(v>=m*slack)c.push(i)});return rnd(c)}
+function aiPick(b,level){
+  const sh=b.shots,free=[];for(let i=0;i<100;i++)if(!sh[i])free.push(i);
+  const hasHit=sh.some(v=>v===2);
+  let p=-1;
+  if(level==='easy'){
+    if(hasHit&&Math.random()<.25){const near=[];sh.forEach((v,i)=>{if(v===2){const r=i/N|0,c=i%N;[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr,dc])=>{if(inB(r+dr,c+dc)&&!sh[(r+dr)*N+c+dc])near.push((r+dr)*N+c+dc)})}});if(near.length)p=rnd(near)}
+  }else if(level==='medium'){
+    if(hasHit)p=bestOf(density(b),1);
+    else p=rnd(free);
+  }else{
+    p=hasHit?bestOf(density(b),1):bestOf(sampleHunt(b),.97);
+  }
+  return p>=0?p:rnd(free);
+}
+
+/* ---------- rendering ---------- */
+function renderBoard(el,b,o){
+  o=o||{};
+  let h='<div class="lbl"></div>';
+  for(let c=0;c<N;c++)h+='<div class="lbl">'+LET[c]+'</div>';
+  for(let r=0;r<N;r++){
+    h+='<div class="lbl">'+(r+1)+'</div>';
+    for(let c=0;c<N;c++){
+      const i=r*N+c,v=b.shots[i],id=b.shipAt[i];
+      const cls=['cell'];if(c===0)cls.push('c0');if(r===0)cls.push('r0');if(c===9)cls.push('c9');if(r===9)cls.push('r9');
+      let style='';
+      const showShip=id>=0&&(o.ships||v===3);
+      if(showShip){
+        cls.push('ship');
+        if(o.ghost&&v===0)cls.push('ghost');
+        const same=j=>j>=0&&b.shipAt[j]===id;
+        const L=c>0&&same(i-1),R=c<9&&same(i+1),T=r>0&&same(i-N),B=r<9&&same(i+N);
+        style=(L?'--l:0;':'')+(R?'--r:0;':'')+(T?'--t:0;':'')+(B?'--b:0;':'');
+        const rad=[(!L&&!T),(!R&&!T),(!R&&!B),(!L&&!B)].map(x=>x?'5px':'0').join(' ');
+        style+='--rad:'+rad+';';
+      }
+      if(v===1)cls.push('miss');else if(v===2)cls.push('hit');else if(v===3)cls.push('sunk');else if(v===4)cls.push('auto');
+      if(!v)cls.push('open');
+      if(o.last===i)cls.push('last');
+      if(o.prev&&o.prev.cells.includes(i))cls.push(o.prev.ok?'prev-ok':'prev-bad');
+      h+='<div class="'+cls.join(' ')+'" data-i="'+i+'"'+(style?' style="'+style+'"':'')+(o.shoot&&!v?' role="button" tabindex="0" aria-label="'+coord(i)+'"':'')+'></div>';
+    }
+  }
+  el.innerHTML=h;
+}
+function renderFleet(el,b,extra){
+  const lens=b.ships.map(s=>({len:s.len,gone:s.hits===s.len})).sort((a,b)=>b.len-a.len);
+  el.innerHTML=lens.map(s=>'<span class="pip'+(s.gone?' gone':'')+'">'+'<i></i>'.repeat(s.len)+'</span>').join('');
+}
+let toastT;
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,1600)}
+function show(id){['menu','place','battle','over'].forEach(s=>$(s).hidden=s!==id);window.scrollTo(0,0)}
+
+/* ---------- game state ---------- */
+const G={mode:'ai',level:store.get('bs-level','medium'),boards:[newBoard(),newBoard()],turn:0,phase:'menu',busy:false,shots:[0,0],hits:[0,0],last:[-1,-1],token:0};
+const NAMES=['Игрок 1','Игрок 2'];
+
+/* ---------- menu ---------- */
+function drawHero(){
+  const cells=[];for(let i=0;i<60;i++)cells.push('');
+  [[1,2,'s a'],[1,3,'s'],[1,4,'s h'],[1,5,'s z'],[3,8,'s a h'],[3,9,'s z h'],[0,9,'m'],[2,6,'m'],[4,1,'m'],[3,3,'m'],[0,0,'m']].forEach(([r,c,k])=>cells[r*12+c]=k);
+  $('heroGrid').innerHTML=cells.map(k=>'<i class="'+k+'"></i>').join('');
+}
+function drawMenu(){
+  document.querySelectorAll('#levelSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.level===G.level));
+  const st=store.get('bs-stats',{});const s=st[G.level]||{w:0,g:0};
+  $('stats').textContent=s.g?('Побед на этом уровне: '+s.w+' из '+s.g):'Сыграйте первую партию на этом уровне';
+}
+$('levelSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;G.level=b.dataset.level;store.set('bs-level',G.level);drawMenu()});
+$('playAi').onclick=()=>startGame('ai');
+$('playFriend').onclick=()=>startGame('friend');
+
+function startGame(mode){
+  G.token++;G.mode=mode;G.boards=[newBoard(),newBoard()];G.turn=0;G.busy=false;G.shots=[0,0];G.hits=[0,0];G.last=[-1,-1];
+  if(mode==='ai')randomFleet(G.boards[1]);
+  if(mode==='friend')handoff('Расстановка','Игрок 1 расставляет корабли. Игрок 2, не подглядывайте.','Я Игрок 1',()=>startPlacement(0));
+  else startPlacement(0);
+}
+
+/* ---------- placement ---------- */
+const P={who:0,b:null,h:true,queue:[],hover:-1};
+function startPlacement(who){
+  P.who=who;P.b=G.boards[who];P.h=true;P.queue=FLEET.slice();P.b.ships=[];reindex(P.b);P.hover=-1;
+  G.phase='place';
+  $('placeTitle').textContent=G.mode==='friend'?NAMES[who]+': расстановка':'Расставьте корабли';
+  show('place');drawPlace();
+}
+function placementFor(i){
+  if(!P.queue.length)return null;
+  const len=P.queue[0];let r=i/N|0,c=i%N;
+  if(P.h)c=Math.min(c,N-len);else r=Math.min(r,N-len);
+  const cells=shipCells(r,c,len,P.h);
+  return{cells,ok:canPlace(P.b,cells)};
+}
+function drawPlace(){
+  let prev=null;
+  if(P.hover>=0&&P.b.shipAt[P.hover]<0)prev=placementFor(P.hover);
+  renderBoard($('placeBoard'),P.b,{ships:true,prev});
+  const placed=FLEET.length-P.queue.length;
+  $('queue').innerHTML=P.queue.map((l,k)=>'<span class="pip'+(k===0?' next':'')+'">'+'<i></i>'.repeat(l)+'</span>').join('')||'<span class="stats">Флот готов к бою</span>';
+  $('rotate').textContent=P.h?'↻ Горизонтально':'↻ Вертикально';
+  $('placeDone').disabled=P.queue.length>0;
+  $('placeSub').textContent=P.queue.length?'Нажмите на клетку, чтобы поставить корабль на '+P.queue[0]+' '+(P.queue[0]===1?'клетку':'клетки')+'. Нажмите на корабль, чтобы убрать.':'Все '+placed+' кораблей на местах.';
+}
+$('placeBoard').addEventListener('click',e=>{
+  const c=e.target.closest('.cell');if(!c)return;const i=+c.dataset.i;
+  const id=P.b.shipAt[i];
+  if(id>=0){const s=removeShip(P.b,id);P.queue.push(s.len);P.queue.sort((a,b)=>b-a);P.hover=-1;drawPlace();return}
+  const p=placementFor(i);if(!p)return;
+  if(!p.ok){toast('Сюда не помещается — корабли не должны касаться');buzz(40);return}
+  addShip(P.b,p.cells);P.queue.shift();P.hover=-1;drawPlace();
+});
+$('placeBoard').addEventListener('mouseover',e=>{const c=e.target.closest('.cell');const i=c?+c.dataset.i:-1;if(i!==P.hover){P.hover=i;drawPlace()}});
+$('placeBoard').addEventListener('mouseleave',()=>{P.hover=-1;drawPlace()});
+$('rotate').onclick=()=>{P.h=!P.h;drawPlace()};
+$('randomize').onclick=()=>{randomFleet(P.b);P.queue=[];drawPlace()};
+$('clear').onclick=()=>{P.b.ships=[];reindex(P.b);P.queue=FLEET.slice();drawPlace()};
+$('placeDone').onclick=()=>{
+  if(P.queue.length)return;
+  if(G.mode==='friend'&&P.who===0){handoff('Передайте телефон','Игрок 2 расставляет корабли. Игрок 1, отвернитесь.','Я Игрок 2',()=>startPlacement(1));return}
+  if(G.mode==='friend'){handoff('Передайте телефон','Бой начинается! Первым стреляет Игрок 1.','Я Игрок 1',startBattle);return}
+  startBattle();
+};
+$('placeBack').onclick=askExit;
+
+/* ---------- battle ---------- */
+function startBattle(){G.phase='battle';G.turn=0;G.busy=false;setMsg('','');show('battle');drawBattle()}
+function viewer(){return G.mode==='ai'?0:G.turn}
+function setMsg(t,k){const m=$('msg');m.textContent=t;m.className='msg '+(k||'')}
+function drawBattle(defending){
+  const me=viewer(),foe=1-me;
+  const myTurn=G.mode==='friend'||G.turn===0;
+  $('enemyWrap').className='bw '+(defending?'small':'big');
+  $('ownWrap').className='bw '+(defending?'big':'small');
+  $('enemyLabel').textContent=G.mode==='ai'?'Поле компьютера':'Поле: '+NAMES[foe];
+  $('ownLabel').textContent=G.mode==='ai'?'Ваш флот':'Ваш флот, '+NAMES[me];
+  const bn=$('banner');
+  if(G.mode==='ai'){bn.textContent=myTurn?'Ваш выстрел':'Стреляет компьютер…';bn.className='banner'+(myTurn?'':' enemy')}
+  else{bn.textContent='Стреляет '+NAMES[me];bn.className='banner'}
+  renderBoard($('enemyBoard'),G.boards[foe],{shoot:myTurn&&!G.busy,last:G.last[me]});
+  $('enemyBoard').classList.toggle('shoot',myTurn&&!G.busy);
+  renderFleet($('enemyFleet'),G.boards[foe]);
+  renderBoard($('ownBoard'),G.boards[me],{ships:true,last:G.last[foe]});
+  const s=G.shots[me];$('shotCount').textContent=s?('Выстрелов: '+s+' · точность '+Math.round(100*G.hits[me]/s)+'%'):'';
+}
+function shootAt(i){
+  if(G.phase!=='battle'||G.busy)return;
+  if(G.mode==='ai'&&G.turn!==0)return;
+  const me=viewer(),foe=1-me;
+  const r=fire(G.boards[foe],i);if(!r)return;
+  G.shots[me]++;G.last[me]=i;
+  report(r,coord(i),me===0&&G.mode==='ai'?'':'');
+  if(r.res!=='miss'){
+    G.hits[me]++;
+    if(allSunk(G.boards[foe])){drawBattle();G.busy=true;setTimeout(()=>gameOver(me),900);return}
+    drawBattle();return;
+  }
+  // miss: pass the turn
+  G.busy=true;drawBattle();
+  const tk=G.token;
+  if(G.mode==='ai'){setTimeout(()=>{if(tk!==G.token)return;G.turn=1;aiTurn()},700)}
+  else setTimeout(()=>{if(tk!==G.token)return;const next=1-G.turn;handoff('Передайте телефон',NAMES[next]+', ваш ход. '+NAMES[G.turn]+', отвернитесь.','Я '+NAMES[next],()=>{G.turn=next;G.busy=false;setMsg('','');drawBattle()})},1000);
+}
+function report(r,c,who){
+  if(r.res==='miss'){setMsg(who+c+' — мимо','miss')}
+  else if(r.res==='hit'){setMsg(who+c+' — ранил!','hit');buzz(60)}
+  else{setMsg(who+c+' — '+(r.ship.len===1?'катер':r.ship.len===2?'эсминец':r.ship.len===3?'крейсер':'линкор')+' потоплен!','sunk');buzz([80,60,120])}
+}
+function aiTurn(){
+  const tk=G.token;
+  drawBattle(true);
+  setTimeout(()=>{
+    if(tk!==G.token||G.phase!=='battle')return;
+    const b=G.boards[0],i=aiPick(b,G.level),r=fire(b,i);
+    G.shots[1]++;G.last[1]=i;if(r.res!=='miss')G.hits[1]++;
+    report(r,coord(i),'Компьютер: ');
+    drawBattle(true);
+    if(allSunk(b)){setTimeout(()=>{if(tk===G.token)gameOver(1)},1100);return}
+    if(r.res==='miss')setTimeout(()=>{if(tk!==G.token)return;G.turn=0;G.busy=false;drawBattle(false)},1000);
+    else aiTurn();
+  },G.level==='easy'?650:800);
+}
+$('enemyBoard').addEventListener('click',e=>{const c=e.target.closest('.cell');if(c)shootAt(+c.dataset.i)});
+$('enemyBoard').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('cell')){e.preventDefault();shootAt(+e.target.dataset.i)}});
+$('battleBack').onclick=askExit;
+
+/* ---------- game over ---------- */
+function gameOver(winner){
+  G.phase='over';G.busy=false;
+  const t=$('resultTitle'),sub=$('resultSub');
+  let me=winner,foe=1-winner;
+  if(G.mode==='ai'){
+    const st=store.get('bs-stats',{});const s=st[G.level]||{w:0,g:0};s.g++;if(winner===0)s.w++;st[G.level]=s;store.set('bs-stats',st);
+    me=0;foe=1;
+    t.textContent=winner===0?'Победа!':'Поражение';t.className='result'+(winner===0?' win':'');
+    sub.textContent=winner===0?'Весь флот компьютера на дне.':'Компьютер потопил ваш флот. Реванш?';
+    $('revealLabel').textContent='Флот компьютера';
+  }else{
+    t.textContent='Победил '+NAMES[winner]+'!';t.className='result win';
+    sub.textContent=NAMES[foe]+', ваш флот потоплен.';
+    $('revealLabel').textContent='Флот: '+NAMES[foe];
+  }
+  const acc=p=>G.shots[p]?Math.round(100*G.hits[p]/G.shots[p])+'%':'—';
+  const nm=p=>G.mode==='ai'?(p===0?'вы':'компьютер'):NAMES[p];
+  $('resultStats').innerHTML='<div><b>'+G.shots[0]+'</b><span>выстрелов — '+nm(0)+'</span></div><div><b>'+G.shots[1]+'</b><span>выстрелов — '+nm(1)+'</span></div><div><b>'+acc(0)+'</b><span>точность — '+nm(0)+'</span></div><div><b>'+acc(1)+'</b><span>точность — '+nm(1)+'</span></div>';
+  renderBoard($('revealBoard'),G.boards[G.mode==='ai'?1:foe],{ships:true,ghost:true});
+  show('over');buzz(winner===0||G.mode==='friend'?[100,50,100,50,200]:300);
+}
+$('again').onclick=()=>startGame(G.mode);
+$('toMenu').onclick=goMenu;
+
+/* ---------- overlays & navigation ---------- */
+let handoffCb=null;
+function handoff(title,text,btn,cb){$('handoffTitle').textContent=title;$('handoffText').textContent=text;$('handoffGo').textContent=btn+' — готов';handoffCb=cb;$('handoff').hidden=false}
+$('handoffGo').onclick=()=>{$('handoff').hidden=true;const cb=handoffCb;handoffCb=null;cb&&cb()};
+function askExit(){if(G.phase==='menu'||G.phase==='over'){goMenu();return}$('confirm').hidden=false}
+$('confirmYes').onclick=()=>{$('confirm').hidden=true;goMenu()};
+$('confirmNo').onclick=()=>{$('confirm').hidden=true};
+function goMenu(){G.token++;G.phase='menu';G.busy=false;$('handoff').hidden=true;$('confirm').hidden=true;drawMenu();show('menu')}
+// Android back button (called from the app wrapper). Returns true if handled.
+window.handleBack=function(){
+  if(!$('confirm').hidden){$('confirm').hidden=true;return true}
+  if(G.phase==='menu')return false;
+  askExit();return true;
+};
+
+drawHero();drawMenu();show('menu');
+})();
+</script>
+
+</body></html>
